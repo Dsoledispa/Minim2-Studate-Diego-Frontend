@@ -44,6 +44,9 @@ Desde la raíz del repositorio:
 - `npm run lint` termina sin errores.
 - `npm run typecheck` y `npm run build` terminan sin errores.
 - `npm test` pasa todos los tests.
+- Si cambias lo que un servicio de `packages/shared` pide o espera de la API, el contrato de Pact
+  cambia: cópialo al backend (ver "Tests de contrato" en el README). Si no, el job "Contrato al día en
+  el backend" de la CI sale en rojo.
 - El código está formateado con Prettier (`npm run format`, o solo al guardar en VS Code).
 - Cada pantalla nueva se ha mirado en ancho de portátil (1366 px) y de móvil (390 px).
 - Si el cambio depende de algo del backend (una ruta, la forma de una respuesta, un evento del

@@ -13,6 +13,10 @@ Las tareas del backend, las de estructura y las de Scrum están en el LOGS.md de
 
 Lo que backend y frontend tienen que cumplir igual. Si algo de aquí cambia, se cambia en los dos LOGS.md.
 
+- **Verificado con Pact** (Mínimo 2, H13): el login (web, móvil y el 401) y `GET /users/me` ya no están solo
+  escritos aquí: el frontend los declara en su test de contrato y el backend los verifica en cada push. El
+  resto del contrato sigue siendo este texto.
+
 - **Rutas públicas**: `POST /auth/register` y `POST /auth/login`. `POST /auth/refresh` y `POST /auth/logout` se autentican con el refresh token (en la cookie o, la app del móvil, en el body). `GET /ping` y la documentación
   (`/api-docs`) también son públicas. Todo lo demás exige token.
 - **Registro**: el cuerpo es `{ name, email, password }` (contraseña de 8 caracteres como mínimo; `role` no se acepta, todo usuario nuevo es `user`). Responde 201 con `{ user }` y **sin token**, 409
@@ -227,6 +231,14 @@ Lo que backend y frontend tienen que cumplir igual. Si algo de aquí cambia, se 
 - [x] GitHub Actions: lint, tipos, tests y build en cada push · Diego
 - [x] Segundo despliegue en ea3 (https://ea3.upc.edu) y prueba de punta a punta; fix de nginx para que resuelva la API cada 10 s · Miguel Ángel
 - [x] LOGS y README al día · Miguel Ángel
+
+### Mínimo 2
+
+#### Tests end-to-end y de contrato en la CI ([H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16))
+
+- [x] Contrato de Pact del frontend: login web y móvil, login incorrecto y `/users/me` (`feat/contract-tests`) · Diego
+- [x] CI: el contrato como artefacto y comprobación de que el backend verifica la misma versión (`ci/contract-sync`) · Diego
+- [x] README, LOGS, CONTRIBUTING y AI_LOG (`docs/minim2`) · Diego
 
 ## Bitácora
 
@@ -664,3 +676,24 @@ La bitácora del Seminario 7, de donde viene este código, se conserva en el tag
 - Validación ejecutada: tipos y lint en verde; en el navegador (`expo start --web` contra una API local) se eligió un PNG de 1024 px y 800 KB
   y quedó un JPEG de 640 px y 33 KB, se guardó, aparecía tras recargar y "Quitar foto" volvió a las iniciales. La galería y la cámara reales
   se prueban en el teléfono.
+
+### 2026-12-22 · Mínimo 2: tests de contrato con la API en la CI (H13)
+
+- **Encargo** (enunciado del Mínimo 2): "Implementar tests end-to-end i tests de contracte, i integrar-ne l'execució a les pipelines de
+  CI/CD", con una sola card Gherkin: [H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16). Los E2E son de la API y
+  están en el backend; aquí está el lado del consumidor del contrato. No se despliega nada en el servidor.
+- **Contrato** (`packages/shared/src/contract/studate-api.pact.test.ts`): Pact 17.1.4 con 4 interacciones que llaman a los servicios
+  reales configurados como la web (`credentials: 'include'`) y como el móvil (`X-Client: movil` y el almacén del refresh token): login
+  web con la cookie `HttpOnly`, login del móvil con el refresh token en el JSON, login incorrecto (401 con `{ message }`) y
+  `GET /users/me`. Solo se declaran los campos que se usan, con matchers. Genera `packages/shared/pacts/studate-frontend-studate-api.json`
+  (fuera de git); el backend guarda una copia en su `pacts/` y la verifica.
+- **CI**: el job "Lint, tipos, tests y build" sube el contrato como artefacto (`contrato-pact`); el job nuevo "Contrato al día en el
+  backend" descarga solo `pacts/` del backend (rama equivalente; el repo sale de la variable `BACKEND_REPO`) y lo compara con `jq -S`. La
+  imagen de la web depende de los dos. `PACT_DO_NOT_TRACK` para que Pact no mande su aviso anónimo de instalación.
+- **Decisiones**: el contrato lo escribe el consumidor porque es quien sabe qué usa, y un solo contrato cubre la web y el móvil. Copia en
+  el backend en vez de un Pact Broker (sin cuenta externa; el broker queda para el proyecto final, con el despliegue).
+- **Validación**: 33 tests de `shared` (4 de contrato) y 21 de la web en verde, en local y en GitHub Actions (run 51126424235, con los tres
+  jobs en orden). El contrato sale idéntico en dos ejecuciones desde cero. Con la ruta del login cambiada a `/auth/signin`, fallan los 3
+  tests de login. La comparación de la CI, probada en local con el fichero igual (pasa), con un campo cambiado (rojo con la diferencia) y
+  sin fichero (rojo con el aviso).
+- Prompts de IA: en [AI_LOG_M2.md](AI_LOG_M2.md) (y al final de [AI_LOG.md](AI_LOG.md)).
