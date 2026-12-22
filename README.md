@@ -24,7 +24,7 @@ STUDATE---FRONTEND/
     web/               React + Vite: la app del estudiante y el backoffice del admin
     movil/             Expo (React Native): la app del estudiante en el móvil
   packages/
-    shared/            Lo que no se pinta: modelos, cliente HTTP con JWT, servicios de la API (también los de seguridad), el socket del chat y tema
+    shared/            Lo que no se pinta: modelos, cliente HTTP con JWT, servicios de la API (también los de seguridad), el socket del chat, el tema y el test de contrato con la API
   mockups/             Mockups en HTML de las pantallas
 ```
 
@@ -51,6 +51,7 @@ JWT está explicado, con su diagrama, en el README de
 | [Expo](https://expo.dev/) SDK 58 + Expo Router | móvil | React Native 0.88 para Android e iOS (subido de SDK 57 el 25-11, porque Expo Go de la tienda ya es SDK 58) |
 | [expo-secure-store](https://docs.expo.dev/versions/latest/sdk/securestore/) | móvil | El refresh token en el almacén cifrado del teléfono |
 | [Vitest](https://vitest.dev/) | web y shared | Tests |
+| [Pact](https://docs.pact.io/) | shared | Tests de contrato con la API |
 | [oxlint](https://oxc.rs/docs/guide/usage/linter) y [Prettier](https://prettier.io/) | raíz | Linter y formato, con una sola configuración para todo |
 
 La web parte del Seminario 8 de React y el móvil, del Seminario 8 de React Native, con su misma
@@ -81,6 +82,57 @@ npm install
 | `npm run build` | Compila la web para producción (`apps/web/dist`) |
 
 Para añadir una dependencia a una sola carpeta se indica cuál: `npm install <paquete> --workspace @studate/web`.
+
+## Tests de contrato con la API (Pact)
+
+Los servicios de `packages/shared` son los que hablan con la API. El test de contrato
+(`packages/shared/src/contract/studate-api.pact.test.ts`) escribe lo que esperan de ella, y el backend lo
+verifica contra la API de verdad (card [H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16)).
+Como `shared` lo usan la web y el móvil, el contrato cubre los dos.
+
+Se ejecuta con el resto de tests (`npm test`) y **no necesita el backend arrancado**: Pact levanta un
+servidor falso que responde lo declarado, y el servicio real hace la petición contra él. Si el servicio pide
+otra ruta, otras cabeceras u otro body, el test falla.
+
+| Interacción | Qué fija |
+|---|---|
+| Login desde la web | 200 con `{ token, user }` y la cookie `refreshToken` con `HttpOnly` |
+| Login desde el móvil (`X-Client: movil`) | 200 con `{ token, refreshToken, user }`; el refresh token se guarda en el almacén del móvil |
+| Login con la contraseña mal | 401 con `{ message }`, que es lo que enseñan las pantallas |
+| `GET /users/me` con el token | 200 con el usuario |
+
+Solo se declara lo que el frontend usa, y con matchers: `like('...')` significa "un valor de este tipo", no
+ese valor exacto. El backend puede añadir campos sin romper nada, pero no quitar ni cambiar estos.
+
+### Qué genera
+
+Si las 4 interacciones pasan, Pact escribe `packages/shared/pacts/studate-frontend-studate-api.json`, que no se
+sube a git. Es un JSON que se puede leer: cada interacción con su petición y la respuesta que se espera. El
+backend guarda una copia en su carpeta `pacts/` y la verifica. Cómo copiarla está en el README del backend,
+en "Cuando el frontend cambia el contrato".
+
+Pact añade las interacciones al fichero que ya existe. Si quitas o renombras una, borra antes la carpeta
+`packages/shared/pacts/`.
+
+### Comprobar que detecta un cambio del frontend
+
+1. En `packages/shared/src/services/auth.service.ts`, dentro de `login()`, cambia `'/auth/login'` por `'/auth/signin'`.
+2. Ejecuta solo el contrato: `npm test --workspace @studate/shared -- src/contract`. Los 3 tests de login salen
+   en rojo, porque el servicio ya no hace la petición que declara el contrato; `GET /users/me` sigue en verde.
+   (Con `npm test` a secas fallan también 3 tests unitarios de `authService`, que simulan la API con esa ruta.)
+3. Deshaz el cambio (`git checkout packages/shared/src/services/auth.service.ts`).
+
+### En la CI
+
+- **"Lint, tipos, tests y build"** ejecuta el contrato con el resto de tests y sube el fichero generado como
+  artefacto (`contrato-pact`, en la página del run).
+- **"Contrato al día en el backend"** descarga la carpeta `pacts/` del backend, de la rama equivalente
+  (`develop` con `develop`, `main` con `main`), y la compara con el contrato recién generado. Si no
+  coinciden, sale en rojo, enseña la diferencia y avisa de que hay que copiarlo.
+- La imagen de la web solo se publica si pasan los dos.
+
+El repo del backend se lee de la variable `BACKEND_REPO` (Settings > Secrets and variables > Actions >
+Variables). Si no existe, se usa `Dsoledispa/Minim2-Studate-Diego-Backend`.
 
 ## Una sola versión de React
 

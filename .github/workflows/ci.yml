@@ -81,7 +81,7 @@ jobs:
 
           # jq -S ordena las claves: se comparan los datos, no el formato ni los saltos de línea.
           # En la diferencia, las líneas con - son la copia del backend y las de + el contrato nuevo
-          if diff -u <(jq -S . "$COPIA") <(jq -S . "$GENERADO"); then
+          if diff -u --label "backend: pacts/ (copia)" --label "frontend: contrato nuevo" <(jq -S . "$COPIA") <(jq -S . "$GENERADO"); then
             echo "El backend verifica la misma versión del contrato que genera el frontend."
           else
             echo "::error title=Contrato desactualizado::El contrato del frontend ha cambiado y el backend verifica una copia antigua. Copia packages/shared/pacts/studate-frontend-studate-api.json a la carpeta pacts/ del backend (también está en el artefacto contrato-pact de este run)."
