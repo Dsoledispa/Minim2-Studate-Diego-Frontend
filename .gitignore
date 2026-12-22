@@ -17,6 +17,8 @@ web-build/
 # Tests
 coverage
 __screenshots__/
+# El contrato de Pact se genera con npm test; la copia que se guarda está en el backend (pacts/)
+packages/shared/pacts/
 
 # Logs
 logs
