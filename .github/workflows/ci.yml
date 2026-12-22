@@ -1,4 +1,6 @@
 # En cada push (y en cada pull request) pasa el lint, los tipos, los tests y el build de todo el monorepo.
+# Los tests incluyen el contrato de Pact con la API: después se comprueba que el backend verifica esa
+# misma versión del contrato (la copia de su carpeta pacts/).
 # Si van bien y es un push, construye la imagen de la web y la publica en GitHub Container Registry
 # (ghcr.io), como en el Seminario 10:
 #
@@ -16,6 +18,10 @@ on:
 
 permissions:
   contents: read
+
+# Pact manda un aviso anónimo (sistema y versión) al instalarse. En la CI no hace falta
+env:
+  PACT_DO_NOT_TRACK: '1'
 
 jobs:
   verify:
@@ -35,9 +41,57 @@ jobs:
       - run: npm test
       - run: npm run build
 
+      # El contrato que acaba de generar npm test: lo usa el job siguiente y se puede descargar desde la
+      # página del run (Artifacts) para copiarlo al backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contrato-pact
+          path: packages/shared/pacts/studate-frontend-studate-api.json
+          if-no-files-found: error
+
+  contract:
+    name: Contrato al día en el backend
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: contrato-pact
+          path: generado
+
+      # Solo la carpeta pacts/ del backend, de la rama equivalente (develop con develop, main con main;
+      # en un pull request, la rama de destino). El repo se cambia con la variable BACKEND_REPO
+      # (Settings > Secrets and variables > Actions > Variables) sin tocar este fichero
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.BACKEND_REPO || 'Dsoledispa/Minim2-Studate-Diego-Backend' }}
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: backend
+          sparse-checkout: pacts
+
+      - name: Comparar el contrato generado con la copia del backend
+        run: |
+          GENERADO=generado/studate-frontend-studate-api.json
+          COPIA=backend/pacts/studate-frontend-studate-api.json
+
+          if [ ! -f "$COPIA" ]; then
+            echo "::error title=Falta el contrato en el backend::El backend no tiene pacts/studate-frontend-studate-api.json. Copia ahí el que genera npm test en packages/shared/pacts/ (también está en el artefacto contrato-pact de este run)."
+            exit 1
+          fi
+
+          # jq -S ordena las claves: se comparan los datos, no el formato ni los saltos de línea.
+          # En la diferencia, las líneas con - son la copia del backend y las de + el contrato nuevo
+          if diff -u <(jq -S . "$COPIA") <(jq -S . "$GENERADO"); then
+            echo "El backend verifica la misma versión del contrato que genera el frontend."
+          else
+            echo "::error title=Contrato desactualizado::El contrato del frontend ha cambiado y el backend verifica una copia antigua. Copia packages/shared/pacts/studate-frontend-studate-api.json a la carpeta pacts/ del backend (también está en el artefacto contrato-pact de este run)."
+            exit 1
+          fi
+
   image:
     name: Imagen de Docker de la web
-    needs: verify
+    # Solo se publica si pasan los tests y el contrato está al día en el backend
+    needs: [verify, contract]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
